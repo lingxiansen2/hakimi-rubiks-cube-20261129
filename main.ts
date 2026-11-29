@@ -111,20 +111,36 @@ const ok1=(tw,fl,sl,rem)=>{
   if(rem>0&&rem<=9){const pk=fs2c[fl*495+sl],st=(pk>>>4)*2187+twS[tw*16+ii[pk&15]];if(((fst4[st>>>1]>>>((st&1)<<2))&15)>rem)return false;}
   return true;
 };
+const sliceOf = c => gP(c.ep,12,8,4);
+const twistOf = c => gO(c.co,7,3);
+const flipOf = c => gO(c.eo,11,2);
+function viewOf(cube,map,rev,tw=twistOf(cube),fl=flipOf(cube),ss=sliceOf(cube)){
+  const a1=cj(S_INV,cube,URF3),a2=cj(URF3,cube,S_INV);
+  return {cube,map,rev,tw,fl,ss,cp:gP(cube.cp,8,0,8),
+    tw1:twistOf(a1),fl1:flipOf(a1),sl1:(sliceOf(a1)/24)|0,
+    tw2:twistOf(a2),fl2:flipOf(a2),sl2:(sliceOf(a2)/24)|0};
+}
 const mkSt=c0=>{
   const bases=[c0,cj(S_INV,c0,URF3),cj(URF3,c0,S_INV)],maps=[[0,1,2,3,4,5],PHI_I,PHI],oris=[];
   for(let i=0;i<3;i++)for(let r=0;r<2;r++){
-    const cube=r?inv(bases[i]):bases[i],a1=cj(S_INV,cube,URF3),a2=cj(URF3,cube,S_INV);
-    oris.push({cube,map:maps[i],rev:r===1,tw:gO(cube.co,7,3),fl:gO(cube.eo,11,2),ss:gP(cube.ep,12,8,4),cp:gP(cube.cp,8,0,8),
-      tw1:gO(a1.co,7,3),fl1:gO(a1.eo,11,2),sl1:(gP(a1.ep,12,8,4)/24)|0,tw2:gO(a2.co,7,3),fl2:gO(a2.eo,11,2),sl2:(gP(a2.ep,12,8,4)/24)|0});
+    oris.push(viewOf(r?inv(bases[i]):bases[i],maps[i],r===1));
   }
   return{oris,bl:25,bm:[],nd1:0};
 };
 
 const tEp=u8(12),tEp2=u8(12),p1=i32(25),p2=i32(25);
-function sr(st,maxD1,lim){
+function sr(st,maxD1,lim,suffix=[]){
   const{oris}=st;let nd=0;
-  const rec=(oi,d1,d2)=>{const o=oris[oi],seq=[],mm=m=>o.map[(m/3)|0]*3+(o.rev?2-m%3:m%3);for(let i=0;i<d1;i++)seq.push(mm(p1[i]));for(let i=0;i<d2;i++)seq.push(mm(p2[i]));if(o.rev)seq.reverse();st.bl=d1+d2;st.bm=seq;};
+  const rec=(oi,d1,d2)=>{
+    const {map,rev}=oris[oi], sequence=[];
+    const orient=move=>map[(move/3)|0]*3+(rev?2-move%3:move%3);
+    for(let i=0;i<d1;i++)sequence.push(orient(p1[i]));
+    for(let i=0;i<d2;i++)sequence.push(orient(p2[i]));
+    for(const move of suffix)sequence.push(orient(move));
+    if(rev)sequence.reverse();
+    st.bl=d1+d2;
+    st.bm=sequence;
+  };
   function dfs2(oi,cp,ep,sp,dp,lf,d1,d2T){
     if(++nd>=lim)return false;
     if(dp===0){if(cp===0&&ep===0&&sp===0){rec(oi,d1,d2T);return true;}return false;}
@@ -155,7 +171,7 @@ function sr(st,maxD1,lim){
       if(nd>=lim||d1>=st.bl)return;
     }
   }
-  while(st.nd1<=maxD1&&st.nd1<st.bl&&nd<lim){const d1=st.nd1;for(let o=0;o<6&&d1<st.bl&&nd<lim;o++){const s=oris[o];if(ok1(s.tw,s.fl,(s.ss/24)|0,d1))dfs1(o,s.tw,s.fl,s.ss,s.cp,s.tw1,s.fl1,s.sl1,s.tw2,s.fl2,s.sl2,d1,-1,-1,d1);}if(nd<lim)st.nd1++;}
+  while(st.nd1<=maxD1&&st.nd1<st.bl&&nd<lim){const d1=st.nd1;for(let o=0;o<oris.length&&d1<st.bl&&nd<lim;o++){const s=oris[o];if(ok1(s.tw,s.fl,(s.ss/24)|0,d1))dfs1(o,s.tw,s.fl,s.ss,s.cp,s.tw1,s.fl1,s.sl1,s.tw2,s.fl2,s.sl2,d1,-1,-1,d1);}if(nd<lim)st.nd1++;}
   return nd;
 }
 
@@ -166,4 +182,72 @@ const run=(minL,maxD,l)=>{for(const st of sts)if(used<cap&&st.bl>=minL&&st.nd1<=
 run(0,11,1e6);run(17,12,12e5);run(18,13,35e5);
 for(const i of sts.map((_,i)=>i).sort((a,b)=>sts[b].bl-sts[a].bl))if(used<cap&&sts[i].bl>=18&&sts[i].nd1<=14)used+=sr(sts[i],14,Math.min(5e6,cap-used));
 for(const st of sts)if(st.bl>=25)sr(st,16,15e5);
+
+// Try a short suffix outside the phase-two subgroup. Solving (suffix * cube)
+// and then appending suffix solves the original cube. Inverse views also cover
+// prefixes, without another pass over the move tree.
+const suffixSearchPlan=[
+  [3,8,2_000],[2,10,2_600],[1,11,12_000],[3,9,2_700],[2,11,6_000],
+  [1,12,45_000],[2,12,40_000],[1,13,85_000],[3,10,4_200],[1,14,120_000],
+];
+
+function makeSuffixes(){
+  const byLength=[[],[],[],[]];
+  function visit(moves,cube,lastFace){
+    if(moves.length)byLength[moves.length].push({moves,cube});
+    if(moves.length===3)return;
+    for(let move=0;move<18;move++){
+      const face=(move/3)|0;
+      // A leading subgroup move can already be absorbed by phase two.
+      if(face===lastFace||face===lastFace-3||(!moves.length&&IP2[move]))continue;
+      visit([...moves,move],mul(cube,MV[move]),face);
+    }
+  }
+  visit([],idC(),-1);
+  return byLength;
+}
+
+function phaseOneDistance(tw,fl,ss){
+  const sl=(ss/24)|0;
+  const pair=fl*495+sl, packed=fs2c[pair];
+  const sym=(packed>>>4)*2187+twS[tw*16+ii[packed&15]];
+  return Math.max(fsp[pair],tsp[tw*495+sl],(fst4[sym>>>1]>>>((sym&1)<<2))&15);
+}
+
+function improveWithSuffix(state,suffixes,limit){
+  let used=0;
+  const roots=suffixes.map(list=>list.flatMap(suffix=>state.oris.map(view=>{
+    const cube=mul(suffix.cube,view.cube);
+    const tw=twistOf(cube),fl=flipOf(cube),ss=sliceOf(cube);
+    return {suffix,view,cube,tw,fl,ss,lower:phaseOneDistance(tw,fl,ss)};
+  })));
+  for(const [length,depth,nodesPerRoot] of suffixSearchPlan){
+    for(const {suffix,view,cube,tw,fl,ss,lower} of roots[length]){
+      if(used>=limit)return used;
+      if(lower>depth||depth>=state.bl-length)continue;
+      const test={
+        oris:[viewOf(cube,view.map,view.rev,tw,fl,ss)],
+        bl:state.bl-length,bm:[],nd1:depth,
+      };
+      used+=sr(test,depth,Math.min(nodesPerRoot,limit-used),suffix.moves);
+      if(test.bm.length){
+        state.bl=test.bl+length;
+        state.bm=test.bm;
+        if(state.bl<=17)return used;
+      }
+    }
+  }
+  return used;
+}
+
+const hard=sts.filter(st=>st.bl>=18).sort((a,b)=>b.bl-a.bl);
+if(hard.length){
+  const suffixes=makeSuffixes();
+  let remainingNodes=8_000_000;
+  for(let i=0;i<hard.length&&remainingNodes>0;i++){
+    const allowance=Math.floor(remainingNodes/(hard.length-i));
+    remainingNodes-=improveWithSuffix(hard[i],suffixes,allowance);
+  }
+}
+
 for(let i=0;i<ids.length;i++){mkd(join(O,ids[i]),{recursive:true});wf(join(O,ids[i],'solution.txt'),sts[i].bm.map(m=>F[(m/3)|0]+['','2',"'"][m%3]).join(' ')+'\n');}
